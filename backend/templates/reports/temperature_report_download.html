@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<title>Informe de Temperaturas</title>
+
+<style>
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    background: #f5f6fa;
+    color: #1f2937;
+    margin: 0;
+  }
+
+  header {
+    background: white;
+    padding: 25px 35px;
+    border-bottom: 4px solid #102372;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .header-left { display: flex; align-items: center; gap: 15px; }
+  .logo { height: 55px; object-fit: contain; }
+
+  header h1 { margin: 0; font-size: 22px; color: #102372; }
+  .meta { font-size: 14px; margin-top: 4px; }
+
+  main {
+    max-width: 1200px;
+    margin: 30px auto;
+    padding: 0 15px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 25px;
+  }
+
+  .print-btn {
+    padding: 10px 16px;
+    background: #102372;
+    border-radius: 6px;
+    border: none;
+    color: white;
+    cursor: pointer;
+  }
+
+  .resume-box,
+  .card {
+    width: 90%;
+    max-width: 1000px;
+    margin: 0 auto;
+    background: white;
+    border: 1px solid #d1d5db;
+    border-radius: 10px;
+    padding: 22px;
+  }
+
+  .resume-box h2,
+  .card h2 {
+    margin: 0 0 12px;
+    color: #102372;
+    font-size: 18px;
+    font-weight: bold;
+  }
+
+  canvas {
+    width: 100% !important;
+    height: 360px !important;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  th, td {
+    border: 1px solid #d1d5db;
+    padding: 6px;
+  }
+
+  th {
+    background: #102372;
+    color: white;
+  }
+
+  /* ✅ SALTO DE HOJA SOLO PARA LA TABLA */
+  .table-page-break {
+    page-break-before: always;
+    break-before: page;
+  }
+
+  @media print {
+    .no-print { display: none !important; }
+  }
+</style>
+
+{% if not export_mode %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endif %}
+</head>
+
+<body>
+
+<header>
+  <div class="header-left">
+    <img src="http://localhost:5000/static/imgs/logo4.png" class="logo">
+    <div>
+      <h1>Informe de Temperaturas</h1>
+      <p class="meta">
+        Período: {{ desde }} → {{ hasta }}<br>
+        {% if not export_mode %}
+          <span id="generatedText"></span>
+        {% endif %}
+      </p>
+    </div>
+  </div>
+
+  {% if not export_mode %}
+  <button class="print-btn no-print" id="pdfButton">📄 Descargar PDF</button>
+  {% endif %}
+</header>
+
+<main>
+
+<div class="resume-box">
+  <h2>Resumen General del Reporte</h2>
+
+  <p><strong>Tipo de reporte:</strong> Control y trazabilidad de temperatura</p>
+
+  <p><strong>Dispositivos incluidos:</strong></p>
+  <ul>
+    {% for g in graficos %}
+      <li>{{ g.dispositivo }}</li>
+    {% endfor %}
+  </ul>
+
+  <p><strong>Fecha desde:</strong> {{ desde }}</p>
+  <p><strong>Fecha hasta:</strong> {{ hasta }}</p>
+
+  <p>
+    <strong>Observación:</strong>
+    Este reporte permite verificar el comportamiento térmico de las unidades
+    durante el período consultado.
+  </p>
+</div>
+
+{% for g in graficos %}
+
+<div class="card">
+  <h2>Dispositivo: {{ g.dispositivo }}</h2>
+
+  {% if export_mode %}
+    <img
+      src="data:image/png;base64,{{ g.img }}"
+      style="width:100%; border-radius:8px;"
+    />
+  {% else %}
+    <canvas id="chart{{ loop.index }}"></canvas>
+
+    <script>
+    (function() {
+      const ctx = document.getElementById("chart{{ loop.index }}");
+
+      new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: {{ g.fechas | tojson }},
+          datasets: [{
+            data: {{ g.t1 | tojson }},
+            borderColor: "#0B3C8C",
+            borderWidth: 2,
+            tension: 0,
+            pointRadius: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          animation: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { autoSkip: true, maxTicksLimit: 25 } },
+            y: { ticks: { callback: v => `${v} °C` } }
+          }
+        }
+      });
+    })();
+    </script>
+  {% endif %}
+</div>
+
+<div class="card table-page-break">
+  <h2>Registro de Datos – {{ g.dispositivo }}</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Dispositivo</th>
+        <th>Fecha / Hora</th>
+        <th>Temperatura (°C)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for i in range(g.fechas|length) %}
+      <tr>
+        <td>{{ g.dispositivo }}</td>
+        <td>{{ g.fechas[i] }}</td>
+        <td>{{ g.t1[i] }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% endfor %}
+
+</main>
+
+{% if not export_mode %}
+<script>
+  document.getElementById("generatedText").innerText =
+    "Reporte generado el: " +
+    new Date().toLocaleDateString() + " " +
+    new Date().toLocaleTimeString();
+
+  document.getElementById("pdfButton").onclick = () =>
+    window.open("/api/reports/temperatures/pdf" + location.search);
+</script>
+{% endif %}
+
+</body>
+</html>
