@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 bp = Blueprint("reports", __name__)
 
 # ============================================================
-# 🔵 VISTA HTML (Pestaña emergente)
+# 🔵 VISTA HTML (Pestaña emergente / Preview)
 # ============================================================
 @bp.route("/reports/temperatures/view", methods=["GET"])
 def view_temperature_report():
@@ -13,6 +13,9 @@ def view_temperature_report():
         user_ids = request.args.getlist("user_ids")
         from_date = request.args.get("from_date")
         to_date = request.args.get("to_date")
+
+        # export_mode viene SOLO cuando se llama desde el PDF
+        export_mode = request.args.get("export_mode", "0") == "1"
 
         # Validación
         if not user_ids or not from_date or not to_date:
@@ -26,7 +29,8 @@ def view_temperature_report():
         return report_service.generate_html_view(
             user_ids=user_ids,
             from_date=from_date,
-            to_date=to_date
+            to_date=to_date,
+            export_mode=export_mode   # 👈 CLAVE
         )
 
     except ValueError:
@@ -37,7 +41,7 @@ def view_temperature_report():
 
 
 # ============================================================
-# 🔥 DESCARGA PDF CON CHROME HEADLESS
+# 🔥 DESCARGA PDF CON CHROME HEADLESS (Playwright)
 # ============================================================
 @bp.route("/reports/temperatures/pdf", methods=["GET"])
 def download_temperature_pdf():
@@ -50,7 +54,8 @@ def download_temperature_pdf():
             return jsonify({"error": "Parámetros requeridos"}), 400
 
         # =======================================================
-        # 🔗 Construir URL REAL accesible desde Playwright
+        # 🔗 URL REAL que Playwright puede abrir
+        # (misma vista HTML, pero en modo exportación)
         # =======================================================
         preview_url = (
             "http://127.0.0.1:5000"
@@ -59,11 +64,10 @@ def download_temperature_pdf():
                 user_ids=user_ids,
                 from_date=from_date,
                 to_date=to_date,
+                export_mode=1,   # 👈 ACTIVA MODO PDF
                 _external=False
             )
         )
-
-        pdf_bytes = None
 
         # ============================
         #  HEADLESS CHROMIUM
@@ -72,16 +76,16 @@ def download_temperature_pdf():
             browser = p.chromium.launch(headless=True)
             page = browser.new_page()
 
-            # Cargar la página con Chart.js real
+            # Cargar la página
             page.goto(preview_url)
 
-            # Esperar que la página realmente termine
+            # Esperar que termine completamente
             page.wait_for_load_state("networkidle")
 
-            # asegurar que los charts dibujen
+            # Asegurar render de gráficos / imágenes
             page.wait_for_timeout(1200)
 
-            # Generar PDF idéntico al HTML
+            # Generar PDF
             pdf_bytes = page.pdf(
                 format="A4",
                 print_background=True,

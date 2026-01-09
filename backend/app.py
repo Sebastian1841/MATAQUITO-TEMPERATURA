@@ -2,7 +2,7 @@ from flask import Flask
 from dotenv import load_dotenv
 from flask_cors import CORS
 
-# 🔴 IMPORTANTE: Matplotlib en modo servidor (PDF / imágenes)
+# 🔴 IMPORTANTE: Matplotlib en modo servidor
 import matplotlib
 matplotlib.use("Agg")
 
@@ -11,11 +11,7 @@ from routes.reports import bp as reports_bp
 
 load_dotenv()
 
-app = Flask(
-    __name__,
-    static_folder="static",
-    template_folder="templates"
-)
+app = Flask(__name__)
 
 # =========================
 # CORS (Vue → Flask)

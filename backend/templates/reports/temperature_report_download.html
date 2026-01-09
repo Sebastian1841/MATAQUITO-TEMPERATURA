@@ -85,7 +85,6 @@
     color: white;
   }
 
-  /* ✅ SALTO DE HOJA SOLO PARA LA TABLA */
   .table-page-break {
     page-break-before: always;
     break-before: page;
@@ -96,34 +95,29 @@
   }
 </style>
 
-{% if not export_mode %}
+<!-- 🔥 Chart.js SIEMPRE disponible (HTML y PDF) -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-{% endif %}
 </head>
 
 <body>
 
 <header>
   <div class="header-left">
-    <img src="{{ url_for('static', filename='imgs/logo4.png') }}" class="logo">
+    <img src="data:image/png;base64,{{ logo }}" class="logo">
+
     <div>
       <h1>Informe de Temperaturas</h1>
       <p class="meta">
         Período: {{ desde }} → {{ hasta }}<br>
-        {% if not export_mode %}
-          <span id="generatedText"></span>
-        {% endif %}
+        <span id="generatedText"></span>
       </p>
     </div>
   </div>
 
-  {% if not export_mode %}
   <button class="print-btn no-print" id="pdfButton">
     📄 Descargar PDF
   </button>
-  {% endif %}
 </header>
-
 
 <main>
 
@@ -150,47 +144,67 @@
 </div>
 
 {% for g in graficos %}
-
 <div class="card">
   <h2>Dispositivo: {{ g.dispositivo }}</h2>
 
-  {% if export_mode %}
-    <img
-      src="data:image/png;base64,{{ g.img }}"
-      style="width:100%; border-radius:8px;"
-    />
-  {% else %}
-    <canvas id="chart{{ loop.index }}"></canvas>
+  <canvas id="chart{{ loop.index }}"></canvas>
 
-    <script>
-    (function() {
-      const ctx = document.getElementById("chart{{ loop.index }}");
+  <script>
+  (function () {
+    const canvas = document.getElementById("chart{{ loop.index }}");
+    if (!canvas) return;
 
-      new Chart(ctx, {
-        type: "line",
-        data: {
-          labels: {{ g.fechas | tojson }},
-          datasets: [{
-            data: {{ g.t1 | tojson }},
-            borderColor: "#0B3C8C",
-            borderWidth: 2,
-            tension: 0,
-            pointRadius: 0
-          }]
+    const labels = {{ g.fechas | tojson }};
+    const data1 = {{ g.t1 | tojson }}.map(v =>
+      v == null ? null : Number(v)
+    );
+
+    new Chart(canvas, {
+      type: "line",
+      data: {
+        labels,
+        datasets: [{
+          label: "Temperatura",
+          data: data1,
+          borderColor: "#0B3C8C",
+          backgroundColor: "#0B3C8C",
+          borderWidth: 2,
+          tension: 0,
+          pointRadius: 0,
+          pointHoverRadius: 3
+        }]
+      },
+      options: {
+        responsive: true,
+        animation: false,
+        interaction: { mode: "nearest", intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              title: ctx => `Fecha: ${ctx[0].label}`,
+              label: ctx => `Temperatura: ${ctx.formattedValue} °C`
+            }
+          }
         },
-        options: {
-          responsive: true,
-          animation: false,
-          plugins: { legend: { display: false } },
-          scales: {
-            x: { ticks: { autoSkip: true, maxTicksLimit: 25 } },
-            y: { ticks: { callback: v => `${v} °C` } }
+        scales: {
+          x: {
+            ticks: {
+              autoSkip: true,
+              maxTicksLimit: 25,
+              maxRotation: 45,
+              minRotation: 45
+            }
+          },
+          y: {
+            beginAtZero: false,
+            ticks: { callback: v => `${v} °C` }
           }
         }
-      });
-    })();
-    </script>
-  {% endif %}
+      }
+    });
+  })();
+  </script>
 </div>
 
 <div class="card table-page-break">
@@ -215,12 +229,10 @@
     </tbody>
   </table>
 </div>
-
 {% endfor %}
 
 </main>
 
-{% if not export_mode %}
 <script>
   document.getElementById("generatedText").innerText =
     "Reporte generado el: " +
@@ -230,7 +242,6 @@
   document.getElementById("pdfButton").onclick = () =>
     window.open("/api/reports/temperatures/pdf" + location.search);
 </script>
-{% endif %}
 
 </body>
 </html>
